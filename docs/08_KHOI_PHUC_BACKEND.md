@@ -11,7 +11,7 @@ Nguồn: [Cloudflare Error 1033](https://developers.cloudflare.com/support/troub
 
 ## 1. Xác định máy và checkout gốc
 
-Chạy tại **máy đang giữ PostgreSQL/MinIO thật**, trong checkout đã dùng để tạo stack. Không tạo stack trên máy mới để xử lý lỗi Tunnel.
+Chạy tại **máy đang giữ PostgreSQL/MinIO thật**, trong checkout đã dùng để tạo stack. Không tạo stack trên máy mới để xử lý lỗi Tunnel. Muốn chuyển hẳn sang máy mới thì làm theo `docs/04_HUONG_DAN_HOSTING_LAPTOP.md` mục 14 (có sao lưu và đối chiếu dữ liệu).
 
 ```bash
 docker info --format '{{.ServerVersion}}'

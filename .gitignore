@@ -5,3 +5,8 @@ node_modules
 /generated/prisma
 .git.bak/
 .claude/settings.local.json
+
+# Bản sao lưu dữ liệu thật + bản .env cũ (mật khẩu, token Tunnel) do các script tạo ra
+backups/
+.env.bak-*
+.env.truoc-chuyen-may

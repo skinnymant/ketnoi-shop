@@ -118,6 +118,52 @@ khẩu mới (gõ ẩn hoặc tự sinh), sao lưu `.env`, tạo lại container
 > Không gửi mật khẩu admin hay địa chỉ máy cho ai qua chat — kể cả trợ lý AI. Người cần
 > sửa dữ liệu thì bạn đăng nhập rồi tự thao tác, hoặc đặt mật khẩu tạm và đổi lại sau.
 
+## 14. Chuyển máy chủ sang máy mới
+Dữ liệu thật (đơn hàng, khách, ảnh) nằm trong Docker volume của máy cũ — phải chuyển sang,
+không dựng mới rồi seed. Không để 2 máy cùng chạy với cùng token Tunnel.
+
+**A. Chuẩn bị máy mới (Windows) — đúng thứ tự:**
+1. Ctrl+Shift+Esc → *Hiệu suất/Performance* → *CPU*: dòng *Ảo hóa/Virtualization* phải là
+   *Đã bật/Enabled* (nếu tắt: bật trong BIOS).
+2. PowerShell **Run as administrator**: `wsl --install` → khởi động lại → mở Ubuntu, tạo user và
+   mật khẩu. Kiểm tra `wsl -l -v` thấy Ubuntu VERSION 2. (Cài Docker trước bước này sẽ báo thiếu
+   "Virtual Machine Platform".)
+3. Cài Docker Desktop: **Per-user + WSL 2**; không chọn Docker VMM (Beta), không tick Windows Containers.
+4. Docker Desktop → Settings: *General → Start Docker Desktop when you sign in*;
+   *Resources → WSL integration → Ubuntu*.
+5. Làm mục 1 ở trên (không sleep, tự đăng nhập, cắm LAN).
+6. Trong Ubuntu (tải image + build sẵn, chưa chạy gì):
+   ```bash
+   cd ~ && git clone https://github.com/skinnymant/ketnoi-shop.git && cd ketnoi-shop
+   bash scripts/chuyen-may-2-khoi-phuc.sh --chuan-bi
+   ```
+   ⛔ Không chạy `docker compose … up` trên máy mới trước bước C.
+
+**B. Trên máy cũ (lúc vắng khách):**
+```bash
+cd ~/ketnoi-shop && git pull && bash scripts/chuyen-may-1-sao-luu.sh
+```
+Script tạm ngừng nhận đơn, sao lưu database, ảnh MinIO, image MinIO (đã bị gỡ khỏi Docker Hub)
+và `.env` vào `backups/chuyen-may-<thời gian>/`, ghi số dòng từng bảng, rồi tắt website trên máy
+cũ (giữ nguyên dữ liệu). Chép **nguyên thư mục** đó sang `~/ketnoi-shop/backups/` của máy mới
+bằng USB — cuối script in sẵn đường dẫn để dán vào File Explorer.
+
+**C. Trên máy mới:**
+```bash
+cd ~/ketnoi-shop && bash scripts/chuyen-may-2-khoi-phuc.sh backups/chuyen-may-<thời gian>
+```
+Script nạp image MinIO, build API, nạp ảnh, khôi phục database, **đối chiếu số dòng từng bảng với
+máy cũ** — chỉ khi khớp mới bật API + Tunnel — rồi chạy `scripts/kiem-tra-laptop.sh`. Lỗi giữa
+chừng thì website không được bật trên máy mới; sửa xong chạy lại đúng lệnh đó. Script từ chối
+chạy trên máy đã có dữ liệu không do nó tạo (ví dụ lỡ chạy trên máy cũ) và trên máy đã chuyển xong.
+
+**Quay lại máy cũ nếu máy mới gặp sự cố:** máy mới `docker compose -f docker-compose.laptop.yml down`,
+rồi máy cũ `docker compose -f docker-compose.laptop.yml up -d` (đơn phát sinh trên máy mới sẽ không
+có trên máy cũ). Giữ nguyên máy cũ vài ngày: không gỡ Docker, không `down -v`.
+
+> Thư mục `backups/` chứa dữ liệu khách hàng và `.env` (mật khẩu, token Tunnel): không gửi qua
+> chat/email, không commit (đã có trong `.gitignore`), xoá khỏi USB sau khi máy mới chạy ổn.
+
 ---
 
 ## Checklist trước khi mở bán
