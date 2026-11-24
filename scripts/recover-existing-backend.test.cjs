@@ -37,6 +37,19 @@ test('read-only inspection verifies original data volumes without any mutation o
   assert.ok(state.calls.filter((args) => args[0] === 'inspect').every((args) => !args.join(' ').includes('.Config.Env')));
 });
 
+test('health is read from the State JSON, including Docker 29 containers without a healthcheck', async () => {
+  const { root, run, state } = fixture();
+  for (const container of Object.values(state.containers)) delete container.health;
+  state.containers.api.stateDetail = { Status: 'running', Health: { Status: 'healthy' } };
+  state.containers.minio.stateDetail = { Status: 'running' };
+  const stack = await inspectExistingStack({ root, composeFile: 'docker-compose.laptop.yml', run });
+  assert.equal(stack.containers.api.health, 'healthy');
+  assert.equal(stack.containers.minio.health, 'none');
+  assert.ok(Object.values(stack.containers).every((container) => !('stateDetail' in container)));
+  const format = state.calls.find((args) => args[0] === 'inspect')[2];
+  assert.ok(!format.includes('.State.Health'), 'template must not reference .State.Health');
+});
+
 test('missing containers, wrong checkout, foreign service/project, or lost data volume refuse recovery', async () => {
   const cases = [
     (state) => { state.missing = 'postgres'; },

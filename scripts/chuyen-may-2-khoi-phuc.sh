@@ -26,20 +26,22 @@ dem_dong() {
 }
 cho_postgres() {
   for _ in $(seq 1 45); do
-    dc exec -T postgres sh -c 'pg_isready -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' 2>/dev/null && return 0
+    # </dev/null: 'compose exec' đọc stdin — không để nó nuốt câu trả lời y/n gõ trước
+    dc exec -T postgres sh -c 'pg_isready -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' </dev/null 2>/dev/null && return 0
     sleep 2
   done
   return 1
 }
 
-docker info >/dev/null 2>&1 || die "Docker chưa chạy — mở Docker Desktop, đợi chạy xong rồi chạy lại."
+. scripts/mo-docker.sh
+dam_bao_docker || die "$LOI_DOCKER"
 
 # ---------- Chế độ chuẩn bị: chỉ tải image + build, KHÔNG chạy container nào ----------
 if [ "${1:-}" = "--chuan-bi" ]; then
   say "Chuẩn bị máy mới (chưa chạy gì — website trên máy cũ không bị ảnh hưởng)"
   echo "  (Các cảnh báo \"variable is not set\" ở bước này là bình thường.)"
   dc pull postgres cloudflared
-  docker pull alpine
+  docker image inspect alpine >/dev/null 2>&1 || docker pull alpine
   dc build api
   ok "Đã tải image và build API. Khi sẵn sàng chuyển máy, chạy bước 1 trên máy cũ."
   exit 0
@@ -98,10 +100,14 @@ elif [ -n "$EXISTING$EXISTING_VOLS" ]; then
 fi
 
 if [ ! -f "$MARK_DONE" ]; then
+  [ -f "$BK/DA-CU.txt" ] && die "Bản sao lưu này đã CŨ: $(head -1 "$BK/DA-CU.txt")
+  Chạy lại bước 1 trên máy cũ để tạo bản mới, rồi chép bản mới sang."
+  TG=$(printf '%s' "$NAME" | sed -n 's/^chuyen-may-\([0-9]\{4\}\)\([0-9]\{2\}\)\([0-9]\{2\}\)-\([0-9]\{2\}\)\([0-9]\{2\}\).*/\4:\5 ngày \3\/\2\/\1/p')
   echo
-  echo "Trước khi tiếp tục: đã chạy xong BƯỚC 1 trên máy cũ chưa (website trên máy cũ đã tắt)?"
-  echo "Nếu chưa, 2 máy sẽ cùng nhận khách với 2 database khác nhau."
-  read -r -p "Đã chạy bước 1 trên máy cũ? [y/N] " a || a=""
+  echo "Bản sao lưu này tạo lúc ${TG:-(không rõ)}. Từ lúc đó máy cũ KHÔNG được nhận thêm đơn —"
+  echo "website trên máy cũ phải đang TẮT (bước 1 tự tắt). Nếu máy cũ đã bật lại sau đó, chạy lại bước 1."
+  echo "Nếu không, 2 máy sẽ cùng nhận khách với 2 database khác nhau."
+  read -r -p "Đã chạy bước 1 trên máy cũ và website máy cũ đang tắt? [y/N] " a || a=""
   [ "$a" = y ] || [ "$a" = Y ] || die "Đã huỷ — chưa thay đổi gì. Chạy bước 1 trên máy cũ trước."
   touch "$MARK_NEW"
 
@@ -150,6 +156,14 @@ ok "API đang chạy và kết nối được database"
 
 say "7. Kiểm tra tổng thể (Docker → API → Tunnel → website)"
 bash scripts/kiem-tra-laptop.sh 2>&1 | tee "$BK/kiem-tra.txt" || true
+
+# Máy này giờ là máy chủ: máy ngủ là website gián đoạn
+if command -v powercfg.exe >/dev/null 2>&1 || [ -x /mnt/c/Windows/System32/powercfg.exe ]; then
+  say "8. Giữ máy luôn thức"
+  if read -r -p "  Đặt Windows KHÔNG ngủ khi cắm sạc? (khuyên dùng cho máy chủ) [Y/n] " a; then
+    if [ "$a" = n ] || [ "$a" = N ]; then echo "  Bỏ qua."; else bash scripts/giu-may-thuc.sh || true; fi
+  fi
+fi
 
 count() { awk -F'|' -v t="$1" '$1 == t { print $2 }' "$BK/so-dong.txt"; }
 DATA="$(count orders) đơn hàng | $(count products) sản phẩm | $(count customers) khách hàng (khớp máy cũ)"

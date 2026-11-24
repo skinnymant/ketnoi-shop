@@ -29,7 +29,8 @@ dem_dong() {
 }
 
 # ---------- Kiểm tra đúng máy, đúng thư mục ----------
-docker info >/dev/null 2>&1 || die "Docker chưa chạy — mở Docker Desktop, đợi chạy xong rồi chạy lại."
+. scripts/mo-docker.sh
+dam_bao_docker || die "$LOI_DOCKER"
 [ -f .env ] || die "Không thấy file .env trong $(pwd). Hãy chạy trong thư mục đang chạy website (thường là ~/ketnoi-shop)."
 PG_ID=$(dc ps -aq postgres 2>/dev/null | head -1 || true)
 MINIO_ID=$(dc ps -aq minio 2>/dev/null | head -1 || true)
@@ -47,10 +48,10 @@ dc start postgres >/dev/null
 dc stop api cloudflared >/dev/null 2>&1 || true
 ok "Đã dừng api và cloudflared"
 for _ in $(seq 1 30); do
-  dc exec -T postgres sh -c 'pg_isready -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' 2>/dev/null && break
+  dc exec -T postgres sh -c 'pg_isready -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' </dev/null 2>/dev/null && break
   sleep 2
 done
-dc exec -T postgres sh -c 'pg_isready -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' ||
+dc exec -T postgres sh -c 'pg_isready -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' </dev/null ||
   die "PostgreSQL không sẵn sàng. Xem: docker compose -f $COMPOSE_FILE logs --tail=30 postgres"
 
 # ---------- 2. Sao lưu ----------
@@ -60,7 +61,7 @@ mkdir -p backups && chmod 700 backups
 mkdir "$OUT" && chmod 700 "$OUT"
 
 (set -o noclobber
- dc exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > "$OUT/swe-db.dump")
+ dc exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' </dev/null > "$OUT/swe-db.dump")
 [ -s "$OUT/swe-db.dump" ] || die "File sao lưu database rỗng — website vẫn đang tạm dừng, chụp màn hình gửi hỗ trợ."
 # Đọc lại file vừa tạo để chắc nó dùng được (grep -c đọc hết, không cắt ngang pipe)
 n=$(dc exec -T postgres pg_restore --list < "$OUT/swe-db.dump" | grep -c "TABLE DATA" || true)

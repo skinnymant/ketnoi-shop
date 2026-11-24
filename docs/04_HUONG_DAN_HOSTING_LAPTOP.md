@@ -10,7 +10,8 @@ có SSL miễn phí. Frontend vẫn deploy trên Vercel.
 
 ## 1. Chuẩn bị máy chạy 24/7
 - Cắm dây LAN thay Wi-Fi cho ổn định.
-- Control Panel → Power Options: đóng nắp = *Không làm gì*, không sleep, không tắt ổ khi cắm điện.
+- Không cho máy ngủ khi cắm sạc, gập nắp không làm gì: chạy `bash scripts/giu-may-thuc.sh`
+  (hoặc làm tay: Control Panel → Power Options).
 - Bật tự động đăng nhập Windows (để mất điện xong máy tự vào, Docker tự chạy lại).
 
 ## 2. Lấy code về
@@ -78,7 +79,18 @@ Mở trình duyệt: `https://api.swevietnam.com/products?limit=1` → thấy JS
 Sau seed, sản phẩm dùng ảnh placeholder. Muốn có bộ ảnh thương hiệu SWE,
 chạy lại script sinh ảnh trỏ vào API laptop (cần Python + Pillow). Nhờ trợ lý hỗ trợ.
 
-## 12. Khi website báo "Không kết nối được tới API"
+## 12. Khi website báo "tạm gián đoạn" / "Không kết nối được tới API"
+**Cách nhanh nhất** — trên máy đang giữ dữ liệu, mở Ubuntu và chạy đúng 1 dòng:
+```bash
+cd ~/ketnoi-shop && git pull && bash scripts/bat-website.sh
+```
+Script tự mở Docker Desktop nếu chưa chạy; không làm gì nếu website đang chạy (ở máy này hay
+máy khác); dừng lại nếu máy không có database thật (không tạo website trống); bật database + API,
+kiểm tra có sản phẩm rồi mới mở Tunnel ra Internet; cuối cùng kiểm tra tổng thể và hỏi có đặt máy
+không ngủ không. Không xoá dữ liệu, không seed, không sửa `.env`. Chỉ cần mở Docker Desktop:
+`bash scripts/mo-docker.sh`.
+
+Cần chẩn đoán kỹ hơn:
 1. Mở **https://www.swevietnam.com/kiem-tra-api** — server Vercel tự gọi thử API và
    ghi **kết luận** (`ketLuan`) chỉ ra mắt xích bị đứt: laptop/tunnel, container api,
    Cloudflare chặn bot, hay thiếu `NEXT_PUBLIC_API_URL` trên Vercel.
@@ -137,6 +149,8 @@ không dựng mới rồi seed. Không để 2 máy cùng chạy với cùng tok
    cd ~ && git clone https://github.com/skinnymant/ketnoi-shop.git && cd ketnoi-shop
    bash scripts/chuyen-may-2-khoi-phuc.sh --chuan-bi
    ```
+   Script tự mở Docker Desktop nếu chưa chạy; nếu vẫn báo "Docker chưa chạy được trong Ubuntu"
+   thì làm theo 4 bước nó in ra (thường do chưa bật *WSL integration → Ubuntu*).
    ⛔ Không chạy `docker compose … up` trên máy mới trước bước C.
 
 **B. Trên máy cũ (lúc vắng khách):**
@@ -146,7 +160,9 @@ cd ~/ketnoi-shop && git pull && bash scripts/chuyen-may-1-sao-luu.sh
 Script tạm ngừng nhận đơn, sao lưu database, ảnh MinIO, image MinIO (đã bị gỡ khỏi Docker Hub)
 và `.env` vào `backups/chuyen-may-<thời gian>/`, ghi số dòng từng bảng, rồi tắt website trên máy
 cũ (giữ nguyên dữ liệu). Chép **nguyên thư mục** đó sang `~/ketnoi-shop/backups/` của máy mới
-bằng USB — cuối script in sẵn đường dẫn để dán vào File Explorer.
+bằng USB — cuối script in sẵn đường dẫn để dán vào File Explorer. Nếu sau đó máy cũ được bật
+lại (`bat-website.sh`), bản sao lưu bị đánh dấu **CŨ** (`DA-CU.txt`) vì thiếu đơn mới — khi chuyển
+máy phải chạy lại bước 1 để có bản mới; bước C từ chối bản đã cũ.
 
 **C. Trên máy mới:**
 ```bash
@@ -158,8 +174,10 @@ chừng thì website không được bật trên máy mới; sửa xong chạy l
 chạy trên máy đã có dữ liệu không do nó tạo (ví dụ lỡ chạy trên máy cũ) và trên máy đã chuyển xong.
 
 **Quay lại máy cũ nếu máy mới gặp sự cố:** máy mới `docker compose -f docker-compose.laptop.yml down`,
-rồi máy cũ `docker compose -f docker-compose.laptop.yml up -d` (đơn phát sinh trên máy mới sẽ không
-có trên máy cũ). Giữ nguyên máy cũ vài ngày: không gỡ Docker, không `down -v`.
+rồi máy cũ `bash scripts/bat-website.sh` (đơn phát sinh trên máy mới sẽ không có trên máy cũ —
+script hỏi xác nhận việc này). Giữ nguyên máy cũ vài ngày: không gỡ Docker, không `down -v`.
+Máy mới sau khi mất điện/khởi động lại: mở Docker Desktop là website tự chạy; vẫn lỗi thì
+`bash scripts/bat-website.sh`.
 
 > Thư mục `backups/` chứa dữ liệu khách hàng và `.env` (mật khẩu, token Tunnel): không gửi qua
 > chat/email, không commit (đã có trong `.gitignore`), xoá khỏi USB sau khi máy mới chạy ổn.

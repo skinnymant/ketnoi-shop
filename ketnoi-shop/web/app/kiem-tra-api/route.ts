@@ -55,7 +55,7 @@ function diagnose(apiBaseSet: boolean, health: Check, products: Check): string {
   const s = health.status;
   const body = health.body ?? '';
   if (s === 530 || /1033|Argo Tunnel/i.test(body)) {
-    return 'Cloudflare Tunnel mất kết nối (Error 1033): laptop tắt/sleep, Docker chưa chạy hoặc container cloudflared bị dừng. Chạy scripts/kiem-tra-laptop.sh trên laptop.';
+    return 'Cloudflare Tunnel mất kết nối (Error 1033): máy chủ tắt/ngủ, Docker Desktop chưa mở hoặc website trên máy chủ đã bị tắt. Trên máy giữ dữ liệu, mở Ubuntu và chạy: cd ~/ketnoi-shop && git pull && bash scripts/bat-website.sh';
   }
   if (s === 502 || s === 504) {
     return 'Tunnel chạy nhưng không tới được container api: container api đang dừng/khởi động lại, hoặc Public Hostname ‘api’ không trỏ tới http://api:4000.';

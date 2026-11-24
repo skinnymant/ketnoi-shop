@@ -22,6 +22,9 @@ Nếu dùng VPS/Caddy, thay tên file bằng `docker-compose.prod.yml`. Không d
 
 ## 2. Chẩn đoán chỉ đọc và khởi động lại container gốc
 
+> Cách nhanh, không cần Node.js: `bash scripts/bat-website.sh` (xem `docs/04_HUONG_DAN_HOSTING_LAPTOP.md`
+> mục 12) — bật lại cả khi stack đã bị `down`, có kiểm tra volume dữ liệu và số sản phẩm trước khi mở Tunnel.
+
 Công cụ cần Node.js >=18 và Docker Compose **trên máy backend**. Chế độ mặc định chỉ đọc:
 
 ```bash

@@ -9,7 +9,7 @@ const STACKS = Object.freeze({
   'docker-compose.laptop.yml': ['postgres', 'minio', 'api', 'cloudflared'],
   'docker-compose.prod.yml': ['postgres', 'redis', 'minio', 'api', 'caddy'],
 });
-const INSPECT_FORMAT = '{"id":{{json .Id}},"name":{{json .Name}},"state":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"directory":{{json (index .Config.Labels "com.docker.compose.project.working_dir")}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"mounts":[{{range $index,$mount := .Mounts}}{{if $index}},{{end}}{"type":{{json .Type}},"destination":{{json .Destination}},"name":{{json .Name}}}{{end}}]}';
+const INSPECT_FORMAT = '{"id":{{json .Id}},"name":{{json .Name}},"state":{{json .State.Status}},"stateDetail":{{json .State}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"directory":{{json (index .Config.Labels "com.docker.compose.project.working_dir")}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"mounts":[{{range $index,$mount := .Mounts}}{{if $index}},{{end}}{"type":{{json .Type}},"destination":{{json .Destination}},"name":{{json .Name}}}{{end}}]}';
 const API_HEALTH_CODE = "fetch('http://127.0.0.1:4000/health',{signal:AbortSignal.timeout(8000)}).then(async r=>{const b=await r.json();process.exit(r.ok&&b.status==='ok'&&b.database==='connected'?0:1)}).catch(()=>process.exit(1))";
 const PG_READY_CODE = 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"';
 
@@ -39,6 +39,10 @@ async function inspectExistingStack({ root, composeFile, run = docker }) {
     let container;
     try { container = JSON.parse(need(run(['inspect', '--format', INSPECT_FORMAT, ids[0]]), `Cannot inspect ${service}.`)); }
     catch { throw new Error(`Cannot read safe metadata for ${service}.`); }
+    // Docker 29+ omits State.Health for containers without a healthcheck, and referencing it in
+    // the format template fails ("map has no entry for key Health"), so read it from the JSON.
+    container.health ??= container.stateDetail?.Health?.Status ?? 'none';
+    delete container.stateDetail;
     if (container.service !== service || !container.project || !container.directory || normalizedDirectory(container.directory) !== normalizedDirectory(root)) {
       throw new Error(`Refusing ${service}: its Compose labels do not match this checkout.`);
     }

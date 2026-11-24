@@ -26,10 +26,13 @@ dc() { docker compose -f "$COMPOSE_FILE" "$@"; }
 # ---------- 1. Docker ----------
 step 1 "Docker có đang chạy không"
 if ! docker info >/dev/null 2>&1; then
-  bad "Không kết nối được Docker"
-  hint "Mở Docker Desktop trên Windows, đợi biểu tượng cá voi đứng yên rồi chạy lại script."
-  hint "Bật Docker Desktop → Settings → General → 'Start Docker Desktop when you sign in'."
-  exit 1
+  # --fix: thử tự mở Docker Desktop trên Windows trước khi báo lỗi
+  if ! { [ "$FIX" = 1 ] && . scripts/mo-docker.sh && dam_bao_docker; }; then
+    bad "Không kết nối được Docker"
+    hint "Chạy: bash scripts/mo-docker.sh  (tự mở Docker Desktop, chỉ cách bật WSL integration)"
+    hint "Bật Docker Desktop → Settings → General → 'Start Docker Desktop when you sign in'."
+    exit 1
+  fi
 fi
 ok "Docker đang chạy"
 [ -f .env ] || { bad "Thiếu file .env (cp .env.laptop.example .env rồi điền giá trị)"; exit 1; }
@@ -51,16 +54,23 @@ if [ "$CAN_FIX" = 1 ]; then
   if [ "$FIX" = 1 ]; then
     hint "Kiểm tra stack và volume dữ liệu gốc trước khi khởi động lại container có sẵn..."
     if command -v node >/dev/null 2>&1; then
-      node scripts/recover-existing-backend.cjs "--restart-services=$RESTART_SERVICES" || exit 1
-      # Chạy lại phép kiểm tra từ đầu để trạng thái trước khi sửa không còn bị tính lỗi.
-      exec bash scripts/kiem-tra-laptop.sh
+      # Công cụ trả lỗi cả khi đã khởi động lại xong nhưng Tunnel chưa kịp nối lại (1033 vài giây
+      # đầu), nên dựa vào dòng "Restarted existing services" để biết đã sửa được hay chưa.
+      recover_out=$(node scripts/recover-existing-backend.cjs "--restart-services=$RESTART_SERVICES" 2>&1)
+      printf '%s\n' "$recover_out" | sed 's/^/      /'
+      if printf '%s\n' "$recover_out" | grep -q "Restarted existing services"; then
+        hint "Đã khởi động lại container có sẵn — đợi 20 giây cho Tunnel nối lại rồi kiểm tra lại từ đầu..."
+        sleep 20
+        exec bash scripts/kiem-tra-laptop.sh
+      fi
+      hint "Chưa sửa được tự động. Cách đơn giản hơn: bash scripts/bat-website.sh"
+      exit 1
     else
-      hint "Cần Node.js >=18 trên máy backend để dùng chế độ khôi phục có kiểm tra an toàn."
-      hint "Chưa thay đổi container. Xem docs/08_KHOI_PHUC_BACKEND.md để kiểm tra máy và dữ liệu gốc."
+      hint "Máy chưa có Node.js — dùng lệnh bật lại website (không cần Node): bash scripts/bat-website.sh"
       exit 1
     fi
   else
-    hint "Chạy lại với --fix trên đúng máy backend để khởi động lại container/volume gốc. Không tạo stack mới."
+    hint "Bật lại website (trên máy giữ dữ liệu): bash scripts/bat-website.sh"
   fi
 fi
 
@@ -97,7 +107,8 @@ body=$(echo "$body" | sed '$d')
 case "$code" in
   200) ok "$API_URL/health → 200" ;;
   530) bad "$API_URL → 530 (Error 1033: tunnel không kết nối)"
-       hint "Container cloudflared không chạy hoặc token sai." ;;
+       hint "Container cloudflared không chạy hoặc token sai."
+       hint "Bật lại website (trên máy giữ dữ liệu): bash scripts/bat-website.sh" ;;
   502|504) bad "$API_URL → $code (tunnel tới được nhưng không gọi được api)"
        hint "Zero Trust → Tunnels → Public Hostnames: 'api' phải trỏ tới http://api:4000" ;;
   403|503) bad "$API_URL → $code (Cloudflare chặn / bắt xác minh bot)"
