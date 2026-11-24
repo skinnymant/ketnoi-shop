@@ -90,6 +90,26 @@ kiểm tra có sản phẩm rồi mới mở Tunnel ra Internet; cuối cùng ki
 không ngủ không. Không xoá dữ liệu, không seed, không sửa `.env`. Chỉ cần mở Docker Desktop:
 `bash scripts/mo-docker.sh`.
 
+**Docker Desktop báo lỗi** (vd. *Unexpected WSL error … exit code: 4294967295*) — làm trên Windows:
+1. Bấm **Quit** → chuột phải nút Start → **Terminal** (hoặc *Windows PowerShell*) → gõ `wsl --shutdown`
+   → mở lại Docker Desktop, đợi *Engine running* → mở Ubuntu, chạy lại dòng lệnh ở trên.
+2. Vẫn lỗi: **Start → Power → Restart** (không chọn *Shut down*), rồi mở lại Docker Desktop.
+3. Vẫn lỗi nữa: cuộn tới **cuối** khung chữ xám của thông báo (mã lỗi thật nằm ở đó) và chụp lại;
+   dán khối lệnh **chỉ đọc** sau vào Terminal, chụp kết quả gửi người hỗ trợ:
+   ```powershell
+   wsl --version; wsl --status; wsl -l -v
+   Get-Service LxssManager, WslService -ErrorAction SilentlyContinue | Format-Table Name, Status
+   "C: free = {0:N1} GB" -f ((Get-PSDrive C).Free / 1GB)
+   "Hypervisor = " + (Get-CimInstance Win32_ComputerSystem).HypervisorPresent
+   Get-ChildItem "$env:LOCALAPPDATA\Docker\wsl" -Recurse -Filter *.vhdx -ErrorAction SilentlyContinue |
+     Format-Table FullName, @{n = 'GB'; e = { [math]::Round($_.Length / 1GB, 1) }}
+   ```
+
+> ⚠️ **Đơn hàng, khách hàng, ảnh nằm bên trong Docker Desktop của máy đang chạy website** (các file
+> `.vhdx` ở lệnh cuối), cùng image `minio/minio` không tải lại được. **Không** bấm *Reset to factory
+> defaults* hay *Clean / Purge data*, **không** gỡ/cài lại Docker Desktop, **không** chạy
+> `wsl --unregister …`: các thao tác đó xoá vĩnh viễn dữ liệu.
+
 Cần chẩn đoán kỹ hơn:
 1. Mở **https://www.swevietnam.com/kiem-tra-api** — server Vercel tự gọi thử API và
    ghi **kết luận** (`ketLuan`) chỉ ra mắt xích bị đứt: laptop/tunnel, container api,

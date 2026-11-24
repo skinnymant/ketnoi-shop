@@ -28,9 +28,13 @@ PS
 
 LOI_DOCKER="Docker chưa chạy được trong Ubuntu. Làm lần lượt:
   1. Mở Docker Desktop trên Windows (menu Start → Docker Desktop). Lần đầu: bấm Accept, bỏ qua đăng nhập.
+     Docker Desktop báo lỗi (vd. 'Unexpected WSL error'): bấm Quit → chuột phải nút Start → Terminal
+     (hoặc Windows PowerShell) → gõ  wsl --shutdown  → mở lại Docker Desktop. Vẫn lỗi: Start → Power → Restart.
   2. Đợi góc dưới bên trái cửa sổ Docker Desktop hiện 'Engine running' (màu xanh).
   3. Docker Desktop → Settings (bánh răng) → Resources → WSL integration → bật 'Ubuntu' → Apply & restart.
-  4. Đóng cửa sổ Ubuntu, mở lại, chạy lại đúng lệnh vừa rồi."
+  4. Đóng cửa sổ Ubuntu, mở lại, chạy lại đúng lệnh vừa rồi.
+  ⚠ Máy đang chạy website giữ đơn hàng, khách, ảnh BÊN TRONG Docker Desktop. KHÔNG bấm 'Reset to factory
+    defaults' hay 'Clean / Purge data', KHÔNG gỡ/cài lại Docker Desktop, KHÔNG chạy 'wsl --unregister'."
 
 dam_bao_docker() {
   docker info >/dev/null 2>&1 && return 0
