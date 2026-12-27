@@ -5,6 +5,7 @@
 #
 # Script tự nhận biết máy đang ở trường hợp nào:
 #   - Máy đã có dữ liệu website        → bật lại        (scripts/bat-website.sh)
+#     (Ubuntu bị cài lại nên mất .env  → dựng lại .env khớp với dữ liệu cũ rồi bật lại)
 #   - Có bản sao lưu của máy cũ        → khôi phục      (scripts/chuyen-may-2-khoi-phuc.sh)
 #   - Website đang chạy ở máy khác     → không làm gì
 #   - Máy mới, không có dữ liệu cũ     → CÀI MỚI, chỉ sau khi bạn gõ xác nhận
@@ -26,7 +27,8 @@ COMPOSE_FILE="docker-compose.laptop.yml"
 API_URL="${API_URL:-https://api.swevietnam.com}"
 SITE_URL="${SITE_URL:-https://www.swevietnam.com}"
 MARK="backups/.cai-moi" # đang cài mới, chưa mở ra Internet; nội dung "da-nap" = đã nạp sản phẩm
-dc() { docker compose -f "$COMPOSE_FILE" "$@"; }
+ENV_TAM="" # file dùng thay cho .env trong lúc dựng lại .env
+dc() { docker compose ${ENV_TAM:+--env-file "$ENV_TAM"} -f "$COMPOSE_FILE" "$@"; }
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 ok() { printf '  \033[32m✔ %s\033[0m\n' "$*"; }
 die() { printf '\n\033[31m✘ %s\033[0m\n' "$*" >&2; exit 1; }
@@ -37,11 +39,18 @@ flock -n 9
 CHAY_LAI="Kiểm tra mạng rồi chạy lại đúng lệnh này — script làm tiếp phần còn lại."
 
 ngau_nhien() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1"; }
-env_get() { sed -n "s/^$1=//p" .env | tail -1; }
+env_get() { sed -n "s/^$1=//p" "${ENV_TAM:-.env}" | tail -1; }
 env_set() { # thay giá trị tại chỗ, giữ nguyên các dòng khác
   K="$1" V="$2" awk 'BEGIN { k = ENVIRON["K"] "="; v = ENVIRON["V"] }
     index($0, k) == 1 { if (!n++) print k v; next } { print }
-    END { if (!n) print k v }' .env > backups/.env.moi && mv backups/.env.moi .env
+    END { if (!n) print k v }' "${ENV_TAM:-.env}" > backups/.env.moi && mv backups/.env.moi "${ENV_TAM:-.env}"
+}
+MK_MOI="" # tên các mật khẩu vừa đặt mới
+dat_mat_khau() { # đặt mật khẩu ngẫu nhiên cho chỗ còn trống hoặc còn giá trị mẫu
+  local k
+  for k in POSTGRES_PASSWORD MINIO_ROOT_PASSWORD JWT_SECRET ADMIN_PASSWORD; do
+    case "$(env_get "$k")" in ""|DOI_*) env_set "$k" "$(ngau_nhien 32)"; MK_MOI="$MK_MOI $k " ;; esac
+  done
 }
 sql() { dc exec -T postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 "$@" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' _ "$@"; }
 
@@ -65,6 +74,84 @@ EOF
     [[ "$(printf '%s' "$TOKEN" | base64 -d 2>/dev/null | tr -cd '[:print:]')" == *'"t":'* ]] && return 0
     echo "  ✘ Chưa đúng: không thấy chuỗi eyJ… hoặc copy thiếu. Copy lại rồi dán."
   done
+}
+
+co_image_minio() {
+  docker image inspect minio/minio >/dev/null 2>&1 || docker build -t minio/minio minio/ ||
+    die "Chưa dựng được kho ảnh MinIO. $CHAY_LAI"
+}
+
+chi_mot_may() { # chỉ đi tiếp khi không máy nào khác đang giữ website
+  local code
+  code=$(curl -sS -m 15 -w '\n%{http_code}' "$API_URL/health" 2>/dev/null)
+  case "$code" in
+    *'"database":"connected"'*200)
+      ok "Website ĐANG chạy từ một máy khác — không cài thêm ở đây (tránh 2 máy cùng nhận khách)."
+      exit 0 ;;
+    *530 | *52[123] | *000) ;; # không máy nào đang giữ website (1033) hoặc chưa có địa chỉ
+    *)
+      die "Vẫn có một máy KHÁC trả lời ở $API_URL (HTTP ${code##*$'\n'}) → chưa cài mới ở đây.
+  Dữ liệu thật nằm ở máy đó. Trên máy đó chạy: cd ~/ketnoi-shop && git pull && bash scripts/bat-website.sh
+  (HTTP 403/503 cũng có thể do Cloudflare chặn: docs/04 mục 12.)" ;;
+  esac
+}
+
+container_cu() { # container (kể cả đã dừng) của dịch vụ $1; $2: lọc thêm
+  docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.service=$1" \
+    --filter "label=com.docker.compose.oneoff=False" ${2:+--filter "$2"} | head -1
+}
+
+# Gỡ/cài lại Ubuntu làm mất .env, còn đơn hàng vẫn nằm trong Docker. Lấy lại cấu hình từ container cũ;
+# phần nào không còn thì đặt mới cho khớp. Chỉ ghi .env ở bước cuối nên dừng giữa chừng vẫn chạy lại được.
+dung_lai_env() {
+  local dv k v id
+  say "C. Dữ liệu còn trong Docker nhưng thiếu file .env → dựng lại .env"
+  mkdir -p backups && chmod 700 backups
+  ENV_TAM=backups/.env.dang-dung
+  cp .env.laptop.example "$ENV_TAM" && chmod 600 "$ENV_TAM"
+  while read -r dv k; do
+    id=$(container_cu "$dv")
+    [ -n "$id" ] || continue
+    v=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$id" | sed -n "s/^$k=//p" | head -1)
+    [ -n "$v" ] || continue
+    case "$v" in *[!A-Za-z0-9_@%+=:,./-]*) v="'${v//\'/\\\'}'" ;; esac # có ký tự đặc biệt: bọc nháy đơn
+    [ "$k" != TUNNEL_TOKEN ] || k=CLOUDFLARE_TUNNEL_TOKEN
+    env_set "$k" "$v"
+  done <<'EOF'
+postgres POSTGRES_USER
+postgres POSTGRES_PASSWORD
+postgres POSTGRES_DB
+minio MINIO_ROOT_USER
+minio MINIO_ROOT_PASSWORD
+api MINIO_BUCKET
+api MINIO_PUBLIC_URL
+api JWT_SECRET
+api JWT_EXPIRES
+api ADMIN_EMAIL
+api ADMIN_PASSWORD
+api CORS_ORIGINS
+cloudflared TUNNEL_TOKEN
+EOF
+  dat_mat_khau
+  if [[ "$(env_get CLOUDFLARE_TUNNEL_TOKEN)" != eyJ* ]]; then
+    hoi_token
+    env_set CLOUDFLARE_TUNNEL_TOKEN "$TOKEN"
+  fi
+  co_image_minio
+  docker image inspect "$PROJECT-api" >/dev/null 2>&1 || dc build api || die "Chưa dựng được API. $CHAY_LAI"
+  # Database vẫn giữ mật khẩu cũ, có thể đã mất → đặt lại cho khớp .env, từ bên trong container nên
+  # không cần mật khẩu cũ. Luôn làm, vì lần chạy trước có thể đã dừng ngay trước bước này.
+  dc up -d postgres || die "Không bật được database. $CHAY_LAI"
+  for _ in $(seq 1 30); do sql <<<'SELECT 1' >/dev/null 2>&1 && break; sleep 2; done
+  sql <<'SQL' || die "Không mở được database cũ — dữ liệu vẫn còn nguyên. Chụp màn hình gửi hỗ trợ."
+\getenv mk POSTGRES_PASSWORD
+ALTER USER CURRENT_USER PASSWORD :'mk';
+SQL
+  mv "$ENV_TAM" .env
+  ENV_TAM=""
+  ok "Đã có lại file .env"
+  [[ "$MK_MOI" != *" ADMIN_PASSWORD "* ]] ||
+    echo "  Mật khẩu quản trị đã đặt mới. Xem: grep ADMIN_PASSWORD .env   (không chụp hay gửi cho ai)"
 }
 
 mo_ra_internet() {
@@ -110,6 +197,13 @@ if [ -f "$MARK" ]; then
   echo "  Lần cài mới trước chưa xong → làm tiếp."
 elif [ -n "$PG_VOL" ] && ! { [ -f backups/.may-moi ] && [ -n "$BK" ]; }; then
   ok "Đã có dữ liệu website ($PG_VOL) → bật lại website."
+  if [ ! -f .env ]; then
+    [ -n "$(container_cu cloudflared status=running)" ] || chi_mot_may
+    dung_lai_env
+    # Mã nguồn vừa tải lại mới hơn API nằm sẵn trong Docker: website chạy lại trước, rồi cập nhật API.
+    bash scripts/bat-website.sh || exit
+    exec bash scripts/sua-api.sh
+  fi
   exec bash scripts/bat-website.sh
 elif [ -n "$BK" ]; then
   ok "Có bản sao lưu từ máy cũ → khôi phục $BK"
@@ -119,17 +213,7 @@ else
 fi
 
 # ---------- Từ đây: cài mới ----------
-code=$(curl -sS -m 15 -w '\n%{http_code}' "$API_URL/health" 2>/dev/null)
-case "$code" in
-  *'"database":"connected"'*200)
-    ok "Website ĐANG chạy từ một máy khác — không cài thêm ở đây (tránh 2 máy cùng nhận khách)."
-    exit 0 ;;
-  *530 | *52[123] | *000) ;; # không máy nào đang giữ website (1033) hoặc chưa có địa chỉ
-  *)
-    die "Vẫn có một máy KHÁC trả lời ở $API_URL (HTTP ${code##*$'\n'}) → chưa cài mới ở đây.
-  Dữ liệu thật nằm ở máy đó. Trên máy đó chạy: cd ~/ketnoi-shop && git pull && bash scripts/bat-website.sh
-  (HTTP 403/503 cũng có thể do Cloudflare chặn: docs/04 mục 12.)" ;;
-esac
+chi_mot_may
 
 LAN_DAU=0
 if [ ! -f "$MARK" ]; then
@@ -182,16 +266,12 @@ mkdir -p backups && chmod 700 backups
 [ -n "$PG_VOL" ] || { rm -f backups/.may-moi; : > "$MARK"; }
 [ -f .env ] || cp .env.laptop.example .env
 chmod 600 .env
-for k in POSTGRES_PASSWORD MINIO_ROOT_PASSWORD JWT_SECRET ADMIN_PASSWORD; do
-  case "$(env_get "$k")" in ""|DOI_*) env_set "$k" "$(ngau_nhien 32)" ;; esac
-done
+dat_mat_khau
 [ -z "$TOKEN" ] || env_set CLOUDFLARE_TUNNEL_TOKEN "$TOKEN"
 ok "Đã đặt mật khẩu ngẫu nhiên và token Cloudflare Tunnel"
 
 say "F. Tải và dựng phần mềm (lần đầu phải tải nhiều nên lâu, tuỳ mạng — cứ để chạy)"
-if ! docker image inspect minio/minio >/dev/null 2>&1; then
-  docker build -t minio/minio minio/ || die "Chưa dựng được kho ảnh MinIO. $CHAY_LAI"
-fi
+co_image_minio
 dc pull postgres cloudflared || die "Chưa tải được image. $CHAY_LAI"
 dc build api || die "Chưa dựng được API. $CHAY_LAI"
 ok "Đã có đủ image"
