@@ -22,7 +22,7 @@ bad() { printf '  \033[31m✘ %s\033[0m\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
 
 docker info >/dev/null 2>&1 || { echo "Docker chưa chạy — mở Docker Desktop rồi chạy lại."; exit 1; }
-[ -f .env ] || { echo "Thiếu file .env (cp .env.laptop.example .env rồi điền)."; exit 1; }
+[ -f .env ] || { echo "Thiếu file .env — máy này chưa cài website. Chạy: bash scripts/cai-may-chu.sh"; exit 1; }
 
 # Đọc giá trị trong .env (bỏ dấu nháy bao quanh nếu có)
 envval() { grep "^$1=" .env | tail -1 | cut -d= -f2- | sed -e "s/^'\(.*\)'\$/\1/" -e 's/^"\(.*\)"$/\1/'; }

@@ -17,8 +17,7 @@ có SSL miễn phí. Frontend vẫn deploy trên Vercel.
 ## 2. Lấy code về
 ```bash
 sudo apt update && sudo apt install -y git
-git clone https://github.com/skinnymant/ketnoi-shop.git
-cd ketnoi-shop
+cd ~ && git clone https://github.com/skinnymant/ketnoi-shop.git
 ```
 
 ## 3. Đưa tên miền về Cloudflare (miễn phí)
@@ -28,7 +27,8 @@ cd ketnoi-shop
 ## 4. Tạo Cloudflare Tunnel (lấy TOKEN)
 1. Vào **Cloudflare Zero Trust** (one.dash.cloudflare.com) → **Networks → Tunnels → Create a tunnel**.
 2. Chọn loại **Cloudflared** → đặt tên (vd `swe-shop`) → **Save**.
-3. Ở bước "Install connector", **copy đoạn TOKEN** (chuỗi rất dài sau `--token`). Dán vào `.env` ở mục CLOUDFLARE_TUNNEL_TOKEN.
+3. Ở bước "Install connector", **copy dòng lệnh có TOKEN** (chuỗi rất dài bắt đầu bằng `eyJ`) — không chạy
+   lệnh đó, để dành dán vào script ở mục 5.
 4. Sang tab **Public Hostnames**, thêm 2 hostname (Type = HTTP):
 
    | Subdomain | Domain | Service (URL) |
@@ -38,32 +38,33 @@ cd ketnoi-shop
 
    > Dùng đúng tên service `api` và `minio` — đó là tên container trong mạng docker.
 
-## 5. Tạo file .env
+## 5. Cài đặt và chạy — một lệnh cho mọi trường hợp
 ```bash
-cp .env.laptop.example .env
-nano .env      # điền hết: mật khẩu Postgres/MinIO, JWT_SECRET, ADMIN_*, domain, TOKEN
+cd ~/ketnoi-shop && git pull && bash scripts/cai-may-chu.sh
 ```
-Sinh JWT_SECRET ngẫu nhiên: `openssl rand -hex 32`
+Script tự nhận biết máy đang ở trường hợp nào:
 
-## 6. Chạy stack
-```bash
-docker compose -f docker-compose.laptop.yml up -d --build
-```
-Xem log: `docker compose -f docker-compose.laptop.yml logs -f api`
+| Máy này | Script làm gì |
+|---------|---------------|
+| Đã có dữ liệu website | Bật lại website (giống mục 12) |
+| Có bản sao lưu của máy cũ trong `backups/` | Khôi phục đơn hàng, khách, ảnh rồi bật website (mục 14) |
+| Website đang chạy ở máy khác | Không làm gì |
+| Không có dữ liệu cũ nào | **Cài mới**, chỉ sau khi bạn gõ `CAI MOI` |
 
-## 7. Nạp dữ liệu (chỉ lần đầu)
-```bash
-docker compose -f docker-compose.laptop.yml exec api npx prisma db seed
-```
+> ⚠️ **Cài mới = bắt đầu từ 0 đơn hàng, 0 khách hàng**, sản phẩm và giá theo danh mục gốc trong mã
+> nguồn. Máy cũ còn mở được thì chuyển dữ liệu sang (mục 14), đừng cài mới: hai bên không gộp lại được.
 
-## 8. Mở quyền đọc công khai cho bucket ảnh
-```bash
-docker compose -f docker-compose.laptop.yml exec minio \
-  mc alias set local http://localhost:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
-docker compose -f docker-compose.laptop.yml exec minio \
-  mc anonymous set download local/ketnoi-media
-```
-(Thay biến bằng giá trị thật nếu shell không tự đọc từ .env.)
+Khi cài mới, script hỏi hết ngay từ đầu (tài khoản nhận tiền, cho máy không ngủ, TOKEN ở mục 4) rồi tự
+làm phần còn lại: tạo `.env` với mật khẩu ngẫu nhiên, dựng kho ảnh MinIO và API, nạp 54 sản phẩm, bật
+chuyển khoản, cho xem ảnh công khai, cuối cùng mới mở Tunnel ra Internet. Cần khoảng 2 GB RAM trống.
+Dừng giữa chừng hoặc mất mạng thì chạy lại đúng lệnh trên, script làm tiếp phần còn lại.
+
+Đổi token Cloudflare Tunnel (vừa đổi trên Cloudflare, hoặc nhập sai): `bash scripts/cai-may-chu.sh --token`
+
+> ⛔ Không tự chạy `docker compose … up` hay `prisma db seed`: seed **xoá toàn bộ đơn hàng**.
+
+## 6–8. (đã gộp vào mục 5)
+Tạo `.env`, chạy stack, nạp dữ liệu, mở quyền xem ảnh: script ở mục 5 làm hết.
 
 ## 9. Kiểm tra backend
 Mở trình duyệt: `https://api.swevietnam.com/products?limit=1` → thấy JSON là OK.
@@ -106,9 +107,8 @@ không ngủ không. Không xoá dữ liệu, không seed, không sửa `.env`. 
    ```
 
 > ⚠️ **Đơn hàng, khách hàng, ảnh nằm bên trong Docker Desktop của máy đang chạy website** (các file
-> `.vhdx` ở lệnh cuối), cùng image `minio/minio` không tải lại được. **Không** bấm *Reset to factory
-> defaults* hay *Clean / Purge data*, **không** gỡ/cài lại Docker Desktop, **không** chạy
-> `wsl --unregister …`: các thao tác đó xoá vĩnh viễn dữ liệu.
+> `.vhdx` ở lệnh cuối). **Không** bấm *Reset to factory defaults* hay *Clean / Purge data*, **không**
+> gỡ/cài lại Docker Desktop, **không** chạy `wsl --unregister …`: các thao tác đó xoá vĩnh viễn dữ liệu.
 
 Cần chẩn đoán kỹ hơn:
 1. Mở **https://www.swevietnam.com/kiem-tra-api** — server Vercel tự gọi thử API và
@@ -132,9 +132,8 @@ Cần chẩn đoán kỹ hơn:
 Phòng ngừa: bật Docker Desktop → Settings → General → *Start Docker Desktop when you
 sign in*; tạo monitor miễn phí (UptimeRobot) cho `https://api.swevietnam.com/health`.
 
-> ⚠️ Image `minio/minio` đã bị gỡ khỏi Docker Hub — laptop hiện chạy được nhờ image
-> có sẵn trong cache. **Đừng xoá image này** (`docker image prune -a`). Sao lưu phòng khi
-> cần: `docker save minio/minio -o minio-image.tar` (khôi phục: `docker load -i minio-image.tar`).
+> Image `minio/minio` không còn trên Docker Hub. Máy bị mất image này thì dựng lại từ mã nguồn chính
+> thức (không đụng tới ảnh đã lưu): `docker build -t minio/minio minio/`
 
 ## 13. Đăng nhập trang quản trị (/admin) báo 401
 Trang quản trị: https://www.swevietnam.com/admin/dang-nhap — tài khoản là `ADMIN_EMAIL` /
@@ -152,7 +151,8 @@ khẩu mới (gõ ẩn hoặc tự sinh), sao lưu `.env`, tạo lại container
 
 ## 14. Chuyển máy chủ sang máy mới
 Dữ liệu thật (đơn hàng, khách, ảnh) nằm trong Docker volume của máy cũ — phải chuyển sang,
-không dựng mới rồi seed. Không để 2 máy cùng chạy với cùng token Tunnel.
+không dựng mới rồi seed. Không để 2 máy cùng chạy với cùng token Tunnel. Máy cũ không còn mở được và
+không có bản sao lưu nào: làm phần A rồi cài mới theo mục 5.
 
 **A. Chuẩn bị máy mới (Windows) — đúng thứ tự:**
 1. Ctrl+Shift+Esc → *Hiệu suất/Performance* → *CPU*: dòng *Ảo hóa/Virtualization* phải là
@@ -184,7 +184,7 @@ bằng USB — cuối script in sẵn đường dẫn để dán vào File Explo
 lại (`bat-website.sh`), bản sao lưu bị đánh dấu **CŨ** (`DA-CU.txt`) vì thiếu đơn mới — khi chuyển
 máy phải chạy lại bước 1 để có bản mới; bước C từ chối bản đã cũ.
 
-**C. Trên máy mới:**
+**C. Trên máy mới** (lệnh ở mục 5 tự tìm bản sao lưu mới nhất và làm đúng bước này):
 ```bash
 cd ~/ketnoi-shop && bash scripts/chuyen-may-2-khoi-phuc.sh backups/chuyen-may-<thời gian>
 ```
@@ -205,7 +205,7 @@ Máy mới sau khi mất điện/khởi động lại: mở Docker Desktop là w
 ---
 
 ## Checklist trước khi mở bán
-- [ ] Đổi `ADMIN_PASSWORD`, `JWT_SECRET`, mật khẩu Postgres & MinIO (không dùng giá trị demo).
-- [ ] Cập nhật thông tin VietQR thật (bank_code/bank_account/bank_name) trong Admin.
+- [ ] `ADMIN_PASSWORD`, `JWT_SECRET`, mật khẩu Postgres & MinIO không phải giá trị demo (script mục 5 tự đặt ngẫu nhiên).
+- [ ] Thông tin VietQR đúng tài khoản cửa hàng (script mục 5 hiện ra để bạn xác nhận).
 - [ ] Sao lưu DB định kỳ: `docker compose -f docker-compose.laptop.yml exec postgres pg_dump -U $POSTGRES_USER $POSTGRES_DB > backup.sql`
 - [ ] Khi có đơn đều đặn → cân nhắc chuyển sang VPS thật cho ổn định.

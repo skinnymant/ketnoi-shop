@@ -35,7 +35,7 @@ if ! docker info >/dev/null 2>&1; then
   fi
 fi
 ok "Docker đang chạy"
-[ -f .env ] || { bad "Thiếu file .env (cp .env.laptop.example .env rồi điền giá trị)"; exit 1; }
+[ -f .env ] || { bad "Thiếu file .env — máy này chưa cài website. Chạy: bash scripts/cai-may-chu.sh"; exit 1; }
 
 # ---------- 2. Container ----------
 step 2 "Trạng thái container"
