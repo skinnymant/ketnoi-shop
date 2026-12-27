@@ -15,7 +15,7 @@ say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 ask() { read -r -p "$1 [y/N] " a; [ "$a" = y ] || [ "$a" = Y ]; }
 
 docker info >/dev/null 2>&1 || { echo "Docker chưa chạy — mở Docker Desktop rồi chạy lại."; exit 1; }
-[ -f .env ] || { echo "Thiếu .env (cp .env.laptop.example .env rồi điền)."; exit 1; }
+[ -f .env ] || { echo "Thiếu .env — máy này chưa cài website. Chạy: bash scripts/cai-may-chu.sh"; exit 1; }
 
 # ---------- 1. Liệt kê container ----------
 say "1. Container đang chạy và thư mục gốc của chúng"

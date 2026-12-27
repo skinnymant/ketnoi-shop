@@ -58,6 +58,7 @@ Mở http://localhost:5555 — xem/sửa trực tiếp các bảng: `products`, 
 ### 3. Thêm/sửa dữ liệu qua API
 - Thêm danh mục, thương hiệu, sản phẩm, cập nhật cấu hình… bằng các endpoint trong `02_API_REFERENCE.md`.
 - Upload ảnh sản phẩm: `POST /uploads/image` → nhận `url` → gán vào sản phẩm.
+- Mọi thao tác ghi (🔒admin) cần token lấy từ `POST /admin/auth/login`.
 
 ### 4. Nạp lại dữ liệu mẫu
 ```bat

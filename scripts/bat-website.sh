@@ -70,15 +70,16 @@ echo "  Chưa chạy ($(mo_ta "$code")) → bật website trên máy này."
 # ---------- 3. Đúng máy giữ dữ liệu ----------
 say "3. Máy này có dữ liệu thật không"
 [ -f .env ] || die "Không có file .env trong $(pwd) — máy này chưa từng chạy website.
-  Chạy lệnh này trên máy đang giữ dữ liệu (máy cũ). Chuyển sang máy mới thì dùng scripts/chuyen-may-2-khoi-phuc.sh"
+  Chạy lệnh này trên máy đang giữ dữ liệu (máy cũ). Máy mới: bash scripts/cai-may-chu.sh"
 [ -f backups/.may-moi ] && die "Việc chuyển máy trên máy này CHƯA xong (dữ liệu có thể dở dang) — không bật website.
   Chạy lại: bash scripts/chuyen-may-2-khoi-phuc.sh backups/chuyen-may-<thời gian>"
+[ -f backups/.cai-moi ] && die "Việc cài mới trên máy này CHƯA xong — không bật website. Chạy lại: bash scripts/cai-may-chu.sh"
 PROJECT=$(basename "$PWD" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
 PG_VOL=$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" \
   --filter "label=com.docker.compose.volume=postgres_data" 2>/dev/null)
 [ -n "$PG_VOL" ] || die "Máy này KHÔNG có database của website (không thấy volume ${PROJECT}_postgres_data).
   Script dừng để không tạo ra website TRỐNG.
-  - Máy mới: chuyển dữ liệu bằng scripts/chuyen-may-2-khoi-phuc.sh (docs/04 mục 14).
+  - Máy mới: chạy bash scripts/cai-may-chu.sh (docs/04 mục 5).
   - Máy cũ: chạy trong đúng thư mục đã dùng để chạy website; xem danh sách: docker volume ls"
 ok "Có database: $PG_VOL"
 
@@ -108,7 +109,7 @@ say "4. Bật database, ảnh và API (chưa mở ra Internet)"
 if ! dc up -d postgres minio api >/dev/null 2>"$TMP.err"; then
   loi_compose
   grep -q "minio/minio" "$TMP.err" &&
-    echo "    → Image MinIO đã mất khỏi máy (Docker Hub không còn bản này). Liên hệ hỗ trợ." >&2
+    echo "    → Image MinIO đã mất khỏi máy (Docker Hub không còn bản này). Dựng lại (không ảnh hưởng dữ liệu) rồi chạy lại lệnh này: docker build -t minio/minio minio/" >&2
   grep -qi "port is already allocated\|address already in use" "$TMP.err" &&
     echo "    → Cổng 4000 đang bị container khác chiếm. Chạy: bash scripts/sua-api.sh" >&2
   die "Không bật được database/API — website CHƯA được mở ra Internet."
@@ -165,7 +166,7 @@ if [ "$song" = 1 ]; then
 else
   printf '  \033[31m✘ Tunnel chưa kết nối sau 2 phút (%s)\033[0m\n' "$(mo_ta "$code")"
   dc logs --since=3m cloudflared 2>&1 | grep -iE 'ERR|error|unauthorized|failed' | tail -3 | sed 's/^/      /'
-  echo "    → Thường do máy chưa có Internet, hoặc CLOUDFLARE_TUNNEL_TOKEN trong .env sai/đã bị xoá."
+  echo "    → Thường do máy chưa có Internet, hoặc token Tunnel sai/đã bị đổi. Nhập token mới: bash scripts/cai-may-chu.sh --token"
 fi
 
 # ---------- 7. Kiểm tra tổng thể ----------

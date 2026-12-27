@@ -3,10 +3,8 @@
 # Không dùng Caddy, không mở port ra Internet — Cloudflare Tunnel lo SSL + kết nối.
 # Bỏ Redis (project chưa dùng) để tiết kiệm RAM.
 #
-# Dùng:
-#   1) cp .env.laptop.example .env  (rồi điền giá trị thật)
-#   2) docker compose -f docker-compose.laptop.yml up -d --build
-#   3) (chỉ lần đầu) nạp dữ liệu:  xem docs/04_HUONG_DAN_HOSTING_LAPTOP.md
+# Dùng: bash scripts/cai-may-chu.sh   (cài mới, khôi phục hoặc bật lại — docs/04 mục 5)
+# Image minio/minio không còn trên Docker Hub: script tự dựng từ minio/Dockerfile.
 # ============================================================
 services:
   postgres:

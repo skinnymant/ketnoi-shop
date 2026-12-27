@@ -63,8 +63,9 @@ curl -fsSL https://get.docker.com | sh
    - `JWT_SECRET`: sinh chuỗi ngẫu nhiên: `openssl rand -hex 32`
    - `CORS_ORIGINS`: `https://yourdomain.com`
    - `MINIO_PUBLIC_URL`: `https://media.yourdomain.com`
-3. Khởi chạy:
+3. Khởi chạy (dòng đầu chỉ cần một lần: image MinIO không còn trên Docker Hub nên phải tự dựng):
    ```bash
+   docker build -t minio/minio minio/
    docker compose -f docker-compose.prod.yml up -d --build
    ```
    (Container `api` tự chạy `prisma migrate deploy` khi khởi động → tạo 34 bảng.)
@@ -115,7 +116,6 @@ docker compose -f docker-compose.prod.yml exec api npx prisma db seed
 - [ ] Đổi toàn bộ mật khẩu PostgreSQL & MinIO.
 - [ ] Không commit file `.env` lên Git (đã có trong `.gitignore`).
 - [ ] Bật sao lưu định kỳ PostgreSQL (VD `pg_dump` cron, hoặc backup của Railway).
-- [ ] (Khuyến nghị) bảo vệ endpoint `POST /uploads/image` bằng token admin — hiện đang mở.
 
 ---
 
