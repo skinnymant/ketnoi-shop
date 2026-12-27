@@ -16,7 +16,10 @@ const DOCKER = `#!/bin/bash
 echo "docker $*" >> "$NHAT_KY"
 case "$*" in
   *"volume ls"*project=*) printf '%s' "$VOLUME" ;;
-  *"count(*)"*|*"exec -T postgres"*) [ -t 0 ] || cat > /dev/null; echo "$DEM" ;;
+  "ps -aq"*status=running*) printf '%s' "$DANG_CHAY" ;;
+  "ps -aq"*) [ -z "$ENV_CU" ] || echo container-cu ;;
+  "inspect "*container-cu) printf '%s\n' "$ENV_CU" ;;
+  *"exec -T postgres"*) [ -t 0 ] || cat >> "$NHAT_KY"; echo "$DEM" ;;
   *"exec -T api node"*) cat > /dev/null ;;
 esac
 exit 0
@@ -25,7 +28,7 @@ const CURL = `#!/bin/bash
 case "$*" in *localhost:4000*) echo '${SONG}' ;; *api.thu*) printf '%s\\n%s' "$CONG_KHAI" "$MA" ;; esac
 `;
 
-function chay({ nhap = '', volume = '', dem = '0|0', ma = '530', congKhai = 'error code: 1033', files = {}, args = [] }) {
+function chay({ nhap = '', volume = '', dem = '0|0', ma = '530', congKhai = 'error code: 1033', files = {}, args = [], envCu = '', dangChay = '' }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cai-may-chu-'));
   try {
     const ghi = (ten, noiDung, mode = 0o644) => {
@@ -35,7 +38,7 @@ function chay({ nhap = '', volume = '', dem = '0|0', ma = '530', congKhai = 'err
     for (const f of ['scripts/cai-may-chu.sh', 'scripts/mo-docker.sh', '.env.laptop.example', 'ketnoi-shop/web/lib/merchant-bank.ts']) {
       ghi(f, fs.readFileSync(path.join(REPO, f)));
     }
-    for (const s of ['bat-website', 'chuyen-may-2-khoi-phuc', 'giu-may-thuc']) ghi(`scripts/${s}.sh`, `echo "${s} $*" >> "$NHAT_KY"\n`);
+    for (const s of ['bat-website', 'chuyen-may-2-khoi-phuc', 'giu-may-thuc', 'sua-api']) ghi(`scripts/${s}.sh`, `echo "${s} $*" >> "$NHAT_KY"\n`);
     ghi('bin/docker', DOCKER, 0o755);
     ghi('bin/curl', CURL, 0o755);
     for (const [ten, noiDung] of Object.entries(files)) ghi(ten, noiDung);
@@ -44,6 +47,7 @@ function chay({ nhap = '', volume = '', dem = '0|0', ma = '530', congKhai = 'err
     const r = spawnSync('bash', ['scripts/cai-may-chu.sh', ...args], {
       cwd: dir, input: nhap, encoding: 'utf8',
       env: { PATH: `${dir}/bin:/usr/bin:/bin`, NHAT_KY: nhatKy, VOLUME: volume, DEM: dem, MA: ma, CONG_KHAI: congKhai,
+        ENV_CU: envCu, DANG_CHAY: dangChay,
         API_URL: 'http://api.thu', SITE_URL: 'http://web.thu' },
     });
     const doc = (ten) => (fs.existsSync(path.join(dir, ten)) ? fs.readFileSync(path.join(dir, ten), 'utf8') : null);
@@ -62,9 +66,51 @@ const khongDoiGi = (r) => {
 };
 
 test('máy đã có database: bật lại, không cài mới', () => {
-  const r = chay({ volume: 'x_postgres_data', nhap: traLoi('CAI MOI') });
+  const r = chay({ volume: 'x_postgres_data', nhap: traLoi('CAI MOI'), files: { '.env': 'POSTGRES_PASSWORD=cu\n' } });
   assert.match(r.log, /bat-website/);
   assert.equal(r.seed, false);
+  assert.equal(r.env, 'POSTGRES_PASSWORD=cu\n');
+  assert.doesNotMatch(r.log, /ALTER USER|sua-api/);
+});
+
+// Ubuntu bị cài lại: mất .env, dữ liệu vẫn còn trong Docker.
+const ENV_CU = ['POSTGRES_PASSWORD=pg-cu', 'MINIO_ROOT_PASSWORD=anh-cu', 'JWT_SECRET=jwt-cu', 'ADMIN_EMAIL=chu@cua-hang.vn',
+  `ADMIN_PASSWORD=a$b 'c' #d`, 'CORS_ORIGINS=https://a.vn,https://b.vn', `TUNNEL_TOKEN=${TOKEN}`].join('\n');
+const khongMatDuLieu = (r) => {
+  assert.equal(r.seed, false);
+  assert.doesNotMatch(r.log, /compose .* (down|rm)|volume (rm|prune)/);
+};
+
+test('mất .env, container cũ còn: lấy lại đúng cấu hình cũ, không hỏi gì, rồi cập nhật API', () => {
+  for (const o of [{}, { dangChay: 'container-cu', ma: '200', congKhai: SONG }]) { // Docker Desktop vừa mở có thể đã tự bật lại website
+    const r = chay({ volume: 'x_postgres_data', envCu: ENV_CU, ...o });
+    assert.equal(r.ma, 0, r.ra);
+    for (const dong of ['POSTGRES_PASSWORD=pg-cu', 'MINIO_ROOT_PASSWORD=anh-cu', 'JWT_SECRET=jwt-cu', 'ADMIN_EMAIL=chu@cua-hang.vn',
+      `ADMIN_PASSWORD='a$b \\'c\\' #d'`, 'CORS_ORIGINS=https://a.vn,https://b.vn', `CLOUDFLARE_TUNNEL_TOKEN=${TOKEN}`, 'POSTGRES_DB=swe_shop']) {
+      assert.ok(r.env.split('\n').includes(dong), `thiếu dòng ${dong} trong:\n${r.env}`);
+    }
+    for (const biMat of ['pg-cu', 'anh-cu', 'jwt-cu', "a$b 'c' #d", TOKEN]) assert.ok(!r.ra.includes(biMat), 'bí mật bị in ra màn hình');
+    assert.match(r.log, /ALTER USER[\s\S]*bat-website[\s\S]*sua-api/);
+    khongMatDuLieu(r);
+  }
+});
+
+test('mất .env, container cũ cũng mất: hỏi token, đặt mật khẩu mới cho khớp với database cũ', () => {
+  const r = chay({ volume: 'x_postgres_data', nhap: `sai\n${TOKEN}\n` });
+  assert.equal(r.ma, 0, r.ra);
+  assert.match(r.env, /^POSTGRES_PASSWORD=[A-Za-z0-9]{32}$/m);
+  assert.doesNotMatch(r.env, /=(DOI_|DAN_)/);
+  assert.match(r.ra, /Mật khẩu quản trị đã đặt mới/);
+  assert.match(r.log, /ALTER USER[\s\S]*bat-website[\s\S]*sua-api/);
+  khongMatDuLieu(r);
+});
+
+test('mất .env, website đang do máy khác giữ hoặc không nhập token: không thay đổi gì', () => {
+  for (const o of [{ ma: '200', congKhai: SONG }, { ma: '502', congKhai: 'loi' }, { nhap: '' }]) {
+    const r = chay({ volume: 'x_postgres_data', nhap: o.nhap ?? `${TOKEN}\n`, ...o });
+    khongDoiGi(r);
+    assert.doesNotMatch(r.log, /ALTER USER|bat-website|sua-api/);
+  }
 });
 
 test('có bản sao lưu: khôi phục bản mới nhất', () => {

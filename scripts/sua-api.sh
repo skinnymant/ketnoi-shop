@@ -10,6 +10,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 HERE=$(pwd -P)
 COMPOSE_FILE="docker-compose.laptop.yml"
+PROJECT=$(basename "$HERE" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
 dc() { docker compose -f "$COMPOSE_FILE" "$@"; }
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 ask() { read -r -p "$1 [y/N] " a; [ "$a" = y ] || [ "$a" = Y ]; }
@@ -26,6 +27,10 @@ docker ps --format '{{.ID}}\t{{.Names}}\t{{.Ports}}\t{{.Label "com.docker.compos
 # nhưng KHÔNG được tạo từ thư mục repo này.
 LA=""
 for id in $(docker ps -q); do
+  # Cùng website nhưng tạo từ thư mục khác (Ubuntu cài lại với tên người dùng khác): bước 3 tự thay thế.
+  case "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}/{{index .Config.Labels "com.docker.compose.service"}}' "$id")" in
+    "$PROJECT/api" | "$PROJECT/cloudflared") continue ;;
+  esac
   name=$(docker inspect -f '{{.Name}}' "$id" | sed 's#^/##')
   wd=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id")
   ports=$(docker port "$id" 2>/dev/null)

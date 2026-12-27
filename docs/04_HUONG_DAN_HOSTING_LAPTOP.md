@@ -47,6 +47,7 @@ Script tự nhận biết máy đang ở trường hợp nào:
 | Máy này | Script làm gì |
 |---------|---------------|
 | Đã có dữ liệu website | Bật lại website (giống mục 12) |
+| Còn dữ liệu trong Docker Desktop nhưng Ubuntu bị gỡ/cài lại (mất `.env`) | Dựng lại `.env` khớp với dữ liệu cũ, bật lại website rồi cập nhật API |
 | Có bản sao lưu của máy cũ trong `backups/` | Khôi phục đơn hàng, khách, ảnh rồi bật website (mục 14) |
 | Website đang chạy ở máy khác | Không làm gì |
 | Không có dữ liệu cũ nào | **Cài mới**, chỉ sau khi bạn gõ `CAI MOI` |

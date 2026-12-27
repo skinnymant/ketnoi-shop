@@ -69,8 +69,9 @@ echo "  Chưa chạy ($(mo_ta "$code")) → bật website trên máy này."
 
 # ---------- 3. Đúng máy giữ dữ liệu ----------
 say "3. Máy này có dữ liệu thật không"
-[ -f .env ] || die "Không có file .env trong $(pwd) — máy này chưa từng chạy website.
-  Chạy lệnh này trên máy đang giữ dữ liệu (máy cũ). Máy mới: bash scripts/cai-may-chu.sh"
+[ -f .env ] || die "Không có file .env trong $(pwd) — máy này chưa từng chạy website, hoặc Ubuntu đã bị cài lại.
+  Cả hai trường hợp đều chạy: bash scripts/cai-may-chu.sh
+  Dữ liệu đang ở máy khác thì chạy lệnh này trên máy đó."
 [ -f backups/.may-moi ] && die "Việc chuyển máy trên máy này CHƯA xong (dữ liệu có thể dở dang) — không bật website.
   Chạy lại: bash scripts/chuyen-may-2-khoi-phuc.sh backups/chuyen-may-<thời gian>"
 [ -f backups/.cai-moi ] && die "Việc cài mới trên máy này CHƯA xong — không bật website. Chạy lại: bash scripts/cai-may-chu.sh"
