@@ -115,7 +115,6 @@ docker compose -f docker-compose.prod.yml exec api npx prisma db seed
 - [ ] Đổi toàn bộ mật khẩu PostgreSQL & MinIO.
 - [ ] Không commit file `.env` lên Git (đã có trong `.gitignore`).
 - [ ] Bật sao lưu định kỳ PostgreSQL (VD `pg_dump` cron, hoặc backup của Railway).
-- [ ] (Khuyến nghị) bảo vệ endpoint `POST /uploads/image` bằng token admin — hiện đang mở.
 
 ---
 

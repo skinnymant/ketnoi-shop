@@ -17,16 +17,16 @@ Base URL: `http://localhost:4000`
 |--------|-----------|-------|
 | GET | `/categories` | Cây danh mục (3 cấp) cho menu |
 | GET | `/categories/:slug` | 1 danh mục + danh mục con + cha |
-| POST | `/categories` | Tạo danh mục |
-| PATCH | `/categories/:id` | Sửa danh mục |
-| DELETE | `/categories/:id` | Xóa mềm |
+| POST 🔒admin | `/categories` | Tạo danh mục |
+| PATCH 🔒admin | `/categories/:id` | Sửa danh mục |
+| DELETE 🔒admin | `/categories/:id` | Xóa mềm |
 
 ## Thương hiệu — `/brands`
 | Method | Đường dẫn | Mô tả |
 |--------|-----------|-------|
 | GET | `/brands` | Danh sách thương hiệu |
 | GET | `/brands/:slug` | Chi tiết 1 thương hiệu |
-| POST / PATCH `/:id` / DELETE `/:id` | | Tạo / sửa / xóa mềm |
+| POST / PATCH `/:id` / DELETE `/:id` 🔒admin | | Tạo / sửa / xóa mềm |
 
 ## Sản phẩm — `/products`
 | Method | Đường dẫn | Mô tả |
@@ -45,15 +45,15 @@ Trả về: `{ data: [...], meta: { total, page, limit, totalPages } }`
 ## Upload ảnh — `/uploads`
 | Method | Đường dẫn | Mô tả |
 |--------|-----------|-------|
-| POST | `/uploads/image` | `multipart/form-data`, field **`file`**, ảnh ≤ 5MB → trả `{ url, key, size }` |
+| POST 🔒admin | `/uploads/image` | `multipart/form-data`, field **`file`**, ảnh ≤ 5MB → trả `{ url, key, size }` |
 
 ## Cấu hình — `/settings`
 | Method | Đường dẫn | Mô tả |
 |--------|-----------|-------|
 | GET | `/settings` | Toàn bộ cấu hình dạng `{ key: value }` |
 | GET | `/settings/:key` | 1 cấu hình |
-| PUT | `/settings/:key` | Tạo/cập nhật, body `{ "value": "..." }` |
-| DELETE | `/settings/:key` | Xóa |
+| PUT 🔒admin | `/settings/:key` | Tạo/cập nhật, body `{ "value": "..." }` |
+| DELETE 🔒admin | `/settings/:key` | Xóa |
 
 ## Đăng nhập — `/auth`
 | Method | Đường dẫn | Mô tả |
